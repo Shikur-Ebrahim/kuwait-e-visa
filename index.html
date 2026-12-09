@@ -1376,6 +1376,80 @@ const FIRESTORE_COLLECTION = 'kuwait_visas';
     ctx.fillRect(x, 4, 3, 76); x += 7; ctx.fillRect(x, 4, 3, 76);
   }
 
+  /* Official calligraphic fountain-pen e-Signature rendered on canvas */
+  function drawSignature(canvas) {
+    const w = 160, h = 40, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const ink = '#0a2b5e';
+
+    function cubicPt(p0, p1, p2, p3, t) {
+      const u = 1 - t, tt = t * t, uu = u * u, uuu = uu * u, ttt = tt * t;
+      return {
+        x: uuu * p0[0] + 3 * uu * t * p1[0] + 3 * u * tt * p2[0] + ttt * p3[0],
+        y: uuu * p0[1] + 3 * uu * t * p1[1] + 3 * u * tt * p2[1] + ttt * p3[1],
+        dx: 3 * uu * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * tt * (p3[0] - p2[0]),
+        dy: 3 * uu * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * tt * (p3[1] - p2[1])
+      };
+    }
+
+    function strokeNib(segments, baseW, taperStart, taperEnd, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha == null ? 0.94 : alpha;
+      ctx.fillStyle = ink;
+      const total = segments.length;
+      for (let s = 0; s < total; s++) {
+        const seg = segments[s];
+        const steps = 64;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const globalT = (s + t) / total;
+          const pt = cubicPt(seg[0], seg[1], seg[2], seg[3], t);
+          const angleFactor = pt.dy > 0 ? 1.38 : 0.72;
+          const speed = Math.sqrt(pt.dx * pt.dx + pt.dy * pt.dy) || 1;
+          const speedFactor = Math.max(0.68, Math.min(1.22, 38 / speed));
+          let taper = 1;
+          if (taperStart && globalT < 0.12) taper = 0.25 + 0.75 * (globalT / 0.12);
+          if (taperEnd && globalT > 0.80) taper = Math.max(0.16, 1 - (globalT - 0.80) / 0.20);
+          const r = Math.max(0.32, (baseW * angleFactor * speedFactor * taper) * 0.5);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Primary continuous calligraphic signature body
+    strokeNib([
+      [[14, 25], [22, 22], [32, 6], [38, 6]],
+      [[38, 6], [43, 6], [28, 26], [24, 31]],
+      [[24, 31], [21, 34], [44, 17], [52, 18]],
+      [[52, 18], [57, 19], [54, 26], [60, 24]],
+      [[60, 24], [66, 22], [68, 6], [74, 5]],
+      [[74, 5], [77, 5], [68, 24], [73, 25]],
+      [[73, 25], [78, 26], [83, 16], [89, 18]],
+      [[89, 18], [94, 19], [92, 25], [98, 23]],
+      [[98, 23], [105, 21], [112, 13], [118, 16]],
+      [[118, 16], [123, 18], [114, 26], [126, 22]],
+      [[126, 22], [134, 19], [142, 16], [148, 14]]
+    ], 1.65, true, true, 0.95);
+
+    // Sweeping executive underswash
+    strokeNib([
+      [[26, 34], [62, 31], [104, 29], [142, 26]]
+    ], 1.45, true, true, 0.88);
+
+    // Calligraphic diacritic accents above the mid-stroke
+    strokeNib([[[81, 11], [83, 10], [84, 9], [86, 8]]], 1.45, false, true, 0.92);
+    strokeNib([[[88, 11], [90, 10], [91, 9], [93, 8]]], 1.45, false, true, 0.92);
+  }
+
   function docFields(v) {
     return [
       { en: 'Full name', ar: 'الاسم بالكامل', val: v.full_name_en, valAr: v.full_name_ar, wide: true },
@@ -1504,7 +1578,9 @@ const FIRESTORE_COLLECTION = 'kuwait_visas';
       + '<div class="text-center">'
       + '<p class="text-[10px] font-semibold text-slate-700">Authorised signatory</p>'
       + '<p class="ar-doc text-[12px] text-ink" dir="rtl" lang="ar">المفوّض بالتوقيع</p>'
-      + '<div class="mt-1 h-[26px] w-[132px] border-b border-slate-400"></div>'
+      + '<div class="mt-1 flex justify-center border-b border-slate-400">'
+      + '<canvas id="sigCanvas" aria-label="Authorised official e-Signature" class="h-[40px] w-[160px]"></canvas>'
+      + '</div>'
       + '<p class="text-[8px] text-slate-500">e-Signature</p>'
       + '</div></div>'
 
@@ -1568,6 +1644,8 @@ const FIRESTORE_COLLECTION = 'kuwait_visas';
     }
     const bar = document.getElementById('barCanvas');
     if (bar) drawBarcode(bar, serialOf(v) + '|' + (v.passport_no || ''));
+    const sig = document.getElementById('sigCanvas');
+    if (sig) drawSignature(sig);
     const img = document.getElementById('docPhoto');
     if (img) img.addEventListener('error', function () { img.src = placeholderPhoto(); });
     bindDocActions(v);
